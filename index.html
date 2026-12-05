@@ -152,6 +152,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .legs{display:grid;gap:8px}
 .hint{font-size:13px;color:var(--mute);font-weight:600}
 .leaflet-control-attribution{font-size:10px}
+.leaflet-control-layers{border:3px solid #2b2350!important;border-radius:14px!important;box-shadow:3px 3px 0 #2b2350!important;font-weight:700}
+.leaflet-control-layers-toggle{width:48px!important;height:48px!important;background-image:none!important;position:relative}
+.leaflet-control-layers-toggle::after{content:"Lớp";position:absolute;inset:0;display:grid;place-items:center;font-weight:800;color:#2b2350}
+.leaflet-control-layers label{min-height:40px;display:flex;align-items:center}
 </style>
 </head>
 <body>
@@ -346,7 +350,12 @@ const legs=()=>{const r=ordered().filter(o=>!o.delivered&&o.lat!=null);const out
 const NH={lat:21.0765,lng:105.9465};
 const NHB=L.latLngBounds([NH.lat-.045,NH.lng-.05],[NH.lat+.045,NH.lng+.05]);
 const map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:13,maxBounds:NHB,maxBoundsViscosity:.9}).setView(S.home&&NHB.contains([S.home.lat,S.home.lng])?[S.home.lat,S.home.lng]:[NH.lat,NH.lng],15);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+const sat=L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:.9})]);
+let baseSat=false;try{baseSat=localStorage.getItem('shipquest.sat')==='1'}catch(e){}
+(baseSat?sat:osm).addTo(map);
+L.control.layers({'Bản đồ đường':osm,'Vệ tinh (thấy mái nhà)':sat},null,{position:'topleft'}).addTo(map);
+map.on('baselayerchange',e=>{try{localStorage.setItem('shipquest.sat',e.layer===sat?'1':'0')}catch(x){}});
 L.circle([NH.lat,NH.lng],{radius:1700,color:'#ff4f8b',weight:3,dashArray:'2 10',lineCap:'round',fillColor:'#ffd23f',fillOpacity:.06,interactive:false}).addTo(map);
 L.marker([NH.lat+.0175,NH.lng],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<span class="zlabel">Ninh Hiệp</span>'})}).addTo(map);
 const inZone=p=>NHB.contains([p.lat,p.lng]);
