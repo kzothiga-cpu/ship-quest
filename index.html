@@ -152,6 +152,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .legs{display:grid;gap:8px}
 .hint{font-size:13px;color:var(--mute);font-weight:600}
 .leaflet-control-attribution{font-size:10px}
+.mk{position:absolute;transform:translate(-8px,-8px);display:flex;align-items:center;gap:4px;white-space:nowrap;pointer-events:auto}
+.mk i{width:16px;height:16px;border-radius:4px;background:#8b5cf6;border:2.5px solid #2b2350;transform:rotate(45deg);flex:none}
+.mk span{background:#fff;color:#2b2350;border:2px solid #2b2350;border-radius:10px;padding:0 7px;font-weight:800;font-size:13px;line-height:20px}
+#map.far .mk span{display:none}
 .leaflet-control-layers{border:3px solid #2b2350!important;border-radius:14px!important;box-shadow:3px 3px 0 #2b2350!important;font-weight:700}
 .leaflet-control-layers-toggle{width:48px!important;height:48px!important;background-image:none!important;position:relative}
 .leaflet-control-layers-toggle::after{content:"Lớp";position:absolute;inset:0;display:grid;place-items:center;font-weight:800;color:#2b2350}
@@ -253,11 +257,24 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   </div>
   <div class="row2" style="justify-content:flex-start">
     <button class="btn" id="mNewDay">Ngày mới: xóa đơn đã giao + đã thu</button>
+    <button class="btn" id="mAddMark">Thêm mốc (đình, chợ, quán...)</button>
     <button class="btn" id="mSample">Thêm dữ liệu mẫu</button>
     <button class="btn" id="mBackup">Sao lưu / khôi phục</button>
   </div>
+  <div class="locbox">
+    <b>Bản đồ Google (chi tiết nhất)</b>
+    <span class="hint">Dán mã API Google Maps vào đây để thêm lớp "Google Maps" và "Google vệ tinh". Mã chỉ lưu trên điện thoại này.</span>
+    <input id="gKey" autocomplete="off" placeholder="AIza..." style="font-size:16px;padding:10px 12px;border-radius:14px;border:2.5px solid var(--edge);background:var(--card);width:100%">
+    <div class="locbtns"><button class="btn sm" id="gSave">Lưu mã</button><button class="btn sm" id="gClear">Xóa mã</button></div>
+  </div>
   <div class="row2"><button class="btn red" data-close>Đóng</button></div>
 </div></div>
+<div class="modal" id="mMark"><form class="dlg" id="fMark">
+  <h3>Mốc trên bản đồ</h3>
+  <label>Tên mốc<input id="mkName" required autocomplete="off" placeholder="Quán nước cô Tư, cổng chợ vải..."></label>
+  <span class="hint">Mốc giúp bạn nhớ chỗ khi khách nói "gần A, gần B".</span>
+  <div class="row2"><button type="button" class="btn" id="mkDel" style="margin-right:auto;color:var(--pend)">Xóa mốc</button><button type="button" class="btn" data-close>Hủy</button><button class="btn red">Lưu</button></div>
+</form></div>
 
 <div class="modal" id="mBack"><div class="dlg">
   <h3>Sao lưu dữ liệu</h3>
@@ -348,21 +365,45 @@ const legs=()=>{const r=ordered().filter(o=>!o.delivered&&o.lat!=null);const out
 
 /* map */
 const NH={lat:21.0765,lng:105.9465};
-const NHB=L.latLngBounds([NH.lat-.045,NH.lng-.05],[NH.lat+.045,NH.lng+.05]);
-const map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:13,maxBounds:NHB,maxBoundsViscosity:.9}).setView(S.home&&NHB.contains([S.home.lat,S.home.lng])?[S.home.lat,S.home.lng]:[NH.lat,NH.lng],15);
-const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
-const sat=L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,opacity:.9})]);
-let baseSat=false;try{baseSat=localStorage.getItem('shipquest.sat')==='1'}catch(e){}
-(baseSat?sat:osm).addTo(map);
-L.control.layers({'Bản đồ đường':osm,'Vệ tinh (thấy mái nhà)':sat},null,{position:'topleft'}).addTo(map);
-map.on('baselayerchange',e=>{try{localStorage.setItem('shipquest.sat',e.layer===sat?'1':'0')}catch(x){}});
+const NHB=L.latLngBounds([NH.lat-.091,NH.lng-.097],[NH.lat+.091,NH.lng+.097]);
+const map=L.map('map',{zoomControl:false,attributionControl:true,minZoom:12,maxZoom:21,maxBounds:NHB,maxBoundsViscosity:.9}).setView(S.home&&NHB.contains([S.home.lat,S.home.lng])?[S.home.lat,S.home.lng]:[NH.lat,NH.lng],16);
+const T=(u,o)=>L.tileLayer(u,Object.assign({maxZoom:21,maxNativeZoom:19,bounds:NHB},o));
+const osm=T('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'});
+const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
+const sat=L.layerGroup([T(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri'}),T(esri+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',{opacity:.85}),T(esri+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}')]);
+const bases={'Bản đồ đường (OSM)':osm,'Vệ tinh + tên đường':sat};
+const lc=L.control.layers(bases,null,{position:'topleft'}).addTo(map);
+let baseName='Bản đồ đường (OSM)';try{baseName=localStorage.getItem('shipquest.base')||(localStorage.getItem('shipquest.sat')==='1'?'Vệ tinh + tên đường':baseName)}catch(e){}
+(bases[baseName]||osm).addTo(map);
+map.on('baselayerchange',e=>{try{localStorage.setItem('shipquest.base',e.name)}catch(x){}});
+/* Google Maps (khi có mã API) */
+let gKey='';try{gKey=localStorage.getItem('shipquest.gkey')||''}catch(e){}
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+async function initGoogle(key){
+  if(!key)return false;
+  try{
+    window.gm_authFailure=()=>{toast('Mã Google Maps không hợp lệ hoặc chưa bật thanh toán/Maps JavaScript API',5000)};
+    await loadScript('https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&language=vi&region=VN&v=weekly');
+    await loadScript('https://unpkg.com/leaflet.gridlayer.googlemutant@0.16.0/dist/Leaflet.GoogleMutant.js');
+    const gr=L.gridLayer.googleMutant({type:'roadmap',maxZoom:21}),gh=L.gridLayer.googleMutant({type:'hybrid',maxZoom:21});
+    bases['Google Maps']=gr;bases['Google vệ tinh']=gh;lc.addBaseLayer(gr,'Google Maps');lc.addBaseLayer(gh,'Google vệ tinh');
+    if(bases[baseName]&&(baseName==='Google Maps'||baseName==='Google vệ tinh')){map.eachLayer(l=>{if(l===osm||l===sat)map.removeLayer(l)});bases[baseName].addTo(map)}
+    return true}catch(e){toast('Không tải được Google Maps');return false}}
+initGoogle(gKey);
+L.circle([NH.lat,NH.lng],{radius:10000,color:'#3aa8ff',weight:3,dashArray:'4 12',fill:false,interactive:false}).addTo(map);
 L.circle([NH.lat,NH.lng],{radius:1700,color:'#ff4f8b',weight:3,dashArray:'2 10',lineCap:'round',fillColor:'#ffd23f',fillOpacity:.06,interactive:false}).addTo(map);
 L.marker([NH.lat+.0175,NH.lng],{interactive:false,icon:L.divIcon({className:'',iconSize:[0,0],html:'<span class="zlabel">Ninh Hiệp</span>'})}).addTo(map);
 const inZone=p=>NHB.contains([p.lat,p.lng]);
+const zcls=()=>document.getElementById('map').classList.toggle('far',map.getZoom()<16);map.on('zoomend',zcls);zcls();
 const layer=L.layerGroup().addTo(map);let meMk=null,homeMk=null,line=null;
 const pinIcon=(o,n)=>L.divIcon({className:'',iconSize:[44,50],iconAnchor:[8,44],html:`<div class="pin ${o.delivered?'done':'pend'} ${o.id===selId?'sel':''}"><div class="h"></div><svg><use href="#i-house"/></svg>${n?`<b>${n}</b>`:''}${!o.paid?'<span class="c">đ</span>':''}</div>`});
+const markLayer=L.layerGroup().addTo(map);
+const markIcon=m=>L.divIcon({className:'',iconSize:[0,0],html:`<div class="mk"><i></i><span>${esc(m.name)}</span></div>`});
+function drawMarks(){markLayer.clearLayers();(S.marks||[]).forEach(m=>{const k=L.marker([m.lat,m.lng],{icon:markIcon(m),zIndexOffset:-200});k.on('click',()=>editMark(m.id));markLayer.addLayer(k)})}
+function editMark(id){const m=(S.marks||[]).find(x=>x.id===id);if(!m)return;$('#mkName').value=m.name;$('#mkDel').style.display='';$('#mMark').dataset.id=id;open('#mMark')}
+function newMark(){toast('Chạm vào bản đồ chỗ đặt mốc');pick(p=>{$('#mMark').dataset.id='';$('#mMark').dataset.lat=p.lat;$('#mMark').dataset.lng=p.lng;$('#mkName').value='';$('#mkDel').style.display='none';open('#mMark');setTimeout(()=>$('#mkName').focus(),50)})}
 function drawMap(){
-  layer.clearLayers();
+  layer.clearLayers();drawMarks();
   S.orders.forEach(o=>{if(o.lat==null)return;const m=L.marker([o.lat,o.lng],{icon:pinIcon(o,o.delivered?null:seqOf(o.id)),zIndexOffset:o.delivered?0:500});m.on('click',()=>select(o.id,true));layer.addLayer(m)});
   if(line){map.removeLayer(line);line=null}
   const r=ordered().filter(o=>!o.delivered&&o.lat!=null&&seqOf(o.id));const s=startPt();
@@ -370,9 +411,9 @@ function drawMap(){
   if(S.home){const ic=L.divIcon({className:'',iconSize:[40,40],iconAnchor:[20,20],html:'<div class="shop"><svg><use href="#i-shop"/></svg></div>'});
     if(!homeMk)homeMk=L.marker([S.home.lat,S.home.lng],{icon:ic,zIndexOffset:-100}).addTo(map);else homeMk.setLatLng([S.home.lat,S.home.lng])}
 }
-map.on('click',e=>{if(pickCb){if(!inZone(e.latlng)){toast('Chỗ này ngoài khu vực Ninh Hiệp');return}const cb=pickCb;pickCb=null;$('#pickbar').classList.remove('open');cb({lat:e.latlng.lat,lng:e.latlng.lng})}});
+map.on('click',e=>{if(pickCb){if(!inZone(e.latlng)){toast('Chỗ này ngoài vùng 10km quanh Ninh Hiệp');return}const cb=pickCb;pickCb=null;$('#pickbar').classList.remove('open');cb({lat:e.latlng.lat,lng:e.latlng.lng})}});
 const pick=cb=>{pickCb=cb;$('#pickbar').classList.add('open');$('#sheet').classList.add('min')};
-$('#pickCancel').onclick=()=>{pickCb=null;$('#pickbar').classList.remove('open');if(editId!==undefined&&$('#mEdit').dataset.reopen)open('#mEdit')};
+$('#pickCancel').onclick=()=>{pickCb=null;$('#pickbar').classList.remove('open');if($('#mEdit').dataset.reopen){delete $('#mEdit').dataset.reopen;open('#mEdit')}};
 
 /* GPS */
 function gpsOnce(cb){if(!navigator.geolocation){toast('Trình duyệt không hỗ trợ GPS');return}
@@ -487,6 +528,15 @@ $('#eDel').onclick=()=>ask('Xóa đơn này?','Đơn của '+F.name.value+' sẽ
 
 /* buttons */
 $('#bAdd').onclick=()=>openEdit(null);
+$('#mAddMark').onclick=()=>{$('#mMenu').classList.remove('open');newMark()};
+$('#fMark').onsubmit=e=>{e.preventDefault();const d=$('#mMark').dataset;S.marks=S.marks||[];const nm=$('#mkName').value.trim();if(!nm)return;
+  if(d.id){const m=S.marks.find(x=>x.id===d.id);if(m)m.name=nm}else S.marks.push({id:'m'+Date.now().toString(36),name:nm,lat:+d.lat,lng:+d.lng});
+  save();$('#mMark').classList.remove('open');render();toast('Đã lưu mốc '+nm)};
+$('#mkDel').onclick=()=>{const id=$('#mMark').dataset.id;S.marks=(S.marks||[]).filter(x=>x.id!==id);save();$('#mMark').classList.remove('open');render()};
+$('#gSave').onclick=async()=>{const k=$('#gKey').value.trim();if(!k){toast('Hãy dán mã trước');return}try{localStorage.setItem('shipquest.gkey',k)}catch(e){}
+  if(bases['Google Maps']){toast('Đã lưu. Tải lại app để dùng mã mới.');return}
+  if(await initGoogle(k)){map.eachLayer(l=>{if(l===osm||l===sat)map.removeLayer(l)});bases['Google Maps'].addTo(map);try{localStorage.setItem('shipquest.base','Google Maps')}catch(e){}toast('Đã bật bản đồ Google!')}};
+$('#gClear').onclick=()=>{try{localStorage.removeItem('shipquest.gkey');localStorage.setItem('shipquest.base','Bản đồ đường (OSM)')}catch(e){}$('#gKey').value='';toast('Đã xóa mã. Tải lại app để áp dụng.')};
 $('#bZone').onclick=()=>map.flyTo([NH.lat,NH.lng],15);
 $('#bGps').onclick=startGps;
 $('#bRoute').onclick=()=>{optimize();save();render();const L1=legs();
@@ -501,7 +551,7 @@ $('#bRoute').onclick=()=>{optimize();save();render();const L1=legs();
 $('#bMenu').onclick=()=>{const all=S.orders,dn=all.filter(o=>o.delivered);
   const paid=all.filter(o=>o.paid).reduce((s,o)=>s+(+o.amount||0),0);
   $('#stats').innerHTML=`<div><b>${dn.length}/${all.length}</b><small>đã giao</small></div><div><b>${short(paid)}</b><small>đã thanh toán</small></div><div><b>${S.xp}</b><small>XP · LV ${Math.floor(S.xp/500)+1}</small></div>`;
-  $('#homeSt').textContent=S.home?'Đã đặt: '+S.home.lat.toFixed(5)+', '+S.home.lng.toFixed(5):'Chưa đặt';open('#mMenu')};
+  $('#gKey').value=gKey||(()=>{try{return localStorage.getItem('shipquest.gkey')||''}catch(e){return ''}})();$('#homeSt').textContent=S.home?'Đã đặt: '+S.home.lat.toFixed(5)+', '+S.home.lng.toFixed(5):'Chưa đặt';open('#mMenu')};
 const setHome=p=>{S.home=p;save();optimize();save();render();toast('Đã lưu điểm xuất phát')};
 $('#hPick').onclick=()=>{$('#mMenu').classList.remove('open');pick(setHome)};
 $('#hHere').onclick=()=>gpsOnce(p=>{setHome(p);$('#homeSt').textContent='Đã đặt: '+p.lat.toFixed(5)+', '+p.lng.toFixed(5)});
